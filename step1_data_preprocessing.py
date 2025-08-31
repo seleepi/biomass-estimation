@@ -12,165 +12,165 @@ import numpy as np
 from tqdm import tqdm
 import warnings
 
-# 경고 메시지 필터링 (선택사항)
+# Filter warning messages (optional)
 warnings.filterwarnings('ignore', category=rasterio.errors.NotGeoreferencedWarning)
 
 
 class GeoTIFFProcessor:
     def __init__(self, input_dir, output_dir):
         """
-        GeoTIFF 처리 클래스 초기화
+        Initialize GeoTIFF processing class
 
         Args:
-            input_dir (str): 입력 TIF 파일들이 있는 디렉토리 경로
-            output_dir (str): 출력 파일들을 저장할 디렉토리 경로
+            input_dir (str): Directory path containing input TIF files
+            output_dir (str): Directory path to save output files
         """
         self.input_dir = input_dir
         self.output_dir = output_dir
 
-        # 출력 디렉토리 생성
+        # Create output directory
         os.makedirs(output_dir, exist_ok=True)
 
     def get_tif_files(self):
         """
-        입력 디렉토리와 모든 하위 디렉토리에서 TIF 파일 경로 가져오기
+        Get TIF file paths from input directory and all subdirectories
 
         Returns:
-            list: TIF 파일 경로 리스트
+            list: List of TIF file paths
         """
         tif_files = []
 
-        # 방법 1: glob을 사용한 재귀 검색 (Python 3.5+)
-        print(f"'{self.input_dir}' 디렉토리와 모든 하위 디렉토리에서 TIF 파일 검색 중...")
+        # Method 1: Recursive search using glob (Python 3.5+)
+        print(f"Searching for TIF files in '{self.input_dir}' directory and all subdirectories...")
 
-        # .tif 파일 검색 (하위 디렉토리 포함)
+        # Search for .tif files (including subdirectories)
         pattern_tif = os.path.join(self.input_dir, "**", "*.tif")
         tif_files.extend(glob.glob(pattern_tif, recursive=True))
 
-        # .tiff 파일도 검색 (하위 디렉토리 포함)
+        # Also search for .tiff files (including subdirectories)
         pattern_tiff = os.path.join(self.input_dir, "**", "*.tiff")
         tif_files.extend(glob.glob(pattern_tiff, recursive=True))
 
-        # 중복 제거 (혹시 같은 파일이 두 번 찾아질 경우)
+        # Remove duplicates (in case same file is found twice)
         tif_files = list(set(tif_files))
 
-        # 디렉토리별 파일 개수 표시
+        # Display file count by directory
         self.show_directory_structure(tif_files)
 
-        print(f"총 발견된 TIF 파일 수: {len(tif_files)}")
+        print(f"Total TIF files found: {len(tif_files)}")
         return sorted(tif_files)
 
     def show_directory_structure(self, file_list):
         """
-        발견된 파일들의 디렉토리 구조 표시
+        Display directory structure of found files
 
         Args:
-            file_list (list): 파일 경로 리스트
+            file_list (list): List of file paths
         """
         if not file_list:
-            print("TIF 파일을 찾을 수 없습니다.")
+            print("No TIF files found.")
             return
 
-        # 디렉토리별로 파일 개수 세기
+        # Count files by directory
         dir_counts = {}
 
         for file_path in file_list:
-            # 상대 경로로 변환
+            # Convert to relative path
             rel_path = os.path.relpath(file_path, self.input_dir)
             dir_name = os.path.dirname(rel_path)
 
-            # 최상위 디렉토리인 경우
+            # If it's the top-level directory
             if dir_name == '' or dir_name == '.':
-                dir_name = '(최상위 디렉토리)'
+                dir_name = '(root directory)'
 
             if dir_name not in dir_counts:
                 dir_counts[dir_name] = []
             dir_counts[dir_name].append(os.path.basename(file_path))
 
-        # 결과 출력
-        print("\n📁 발견된 파일들의 디렉토리 구조:")
+        # Output results
+        print("\n📁 Directory structure of found files:")
         for dir_name, files in sorted(dir_counts.items()):
-            print(f"  📂 {dir_name}: {len(files)}개 파일")
+            print(f"  📂 {dir_name}: {len(files)} files")
 
-            # 파일이 5개 이하면 파일명도 표시
+            # Display file names if 5 files or fewer
             if len(files) <= 5:
                 for file_name in sorted(files):
                     print(f"    └── {file_name}")
             else:
-                # 파일이 많으면 처음 3개만 표시
+                # If many files, show only first 3
                 for file_name in sorted(files)[:3]:
                     print(f"    └── {file_name}")
-                print(f"    └── ... (외 {len(files) - 3}개)")
+                print(f"    └── ... (and {len(files) - 3} more)")
         print()
 
     def check_and_set_crs(self, input_path, output_path, target_crs="EPSG:32748"):
         """
-        파일의 좌표계를 확인하고 목표 좌표계로 통일 (단순 설정 방식)
+        Check file coordinate system and unify to target coordinate system (simple setting method)
 
         Args:
-            input_path (str): 입력 파일 경로
-            output_path (str): 출력 파일 경로
-            target_crs (str): 설정할 좌표계 (기본값: UTM 48S WGS84)
+            input_path (str): Input file path
+            output_path (str): Output file path
+            target_crs (str): Coordinate system to set (default: UTM 48S WGS84)
 
         Returns:
-            str: 처리된 파일 경로
+            str: Path of processed file
         """
         try:
             with rasterio.open(input_path) as src:
                 src_crs = src.crs
                 target_crs_obj = CRS.from_string(target_crs)
 
-                # 좌표계가 없거나, LOCAL_CS인 경우 -> 목표 좌표계로 설정
+                # If no coordinate system or LOCAL_CS -> set to target coordinate system
                 if src_crs is None or (src_crs and "LOCAL_CS" in str(src_crs)):
                     if src_crs is None:
-                        print(f"파일 {os.path.basename(input_path)}: 좌표계 없음 -> {target_crs}로 설정")
+                        print(f"File {os.path.basename(input_path)}: No coordinate system -> Set to {target_crs}")
                     else:
-                        print(f"파일 {os.path.basename(input_path)}: LOCAL_CS -> {target_crs}로 설정 (재투영 없이)")
+                        print(f"File {os.path.basename(input_path)}: LOCAL_CS -> Set to {target_crs} (no reprojection)")
 
-                    # 메타데이터 복사 및 좌표계 설정 (재투영 없이)
+                    # Copy metadata and set coordinate system (no reprojection)
                     profile = src.profile.copy()
                     profile['crs'] = target_crs_obj
 
-                    # 데이터 읽기 (원본 그대로)
+                    # Read data (as original)
                     data = src.read()
 
-                    # 좌표계만 변경한 파일로 저장
+                    # Save with only coordinate system changed
                     with rasterio.open(output_path, 'w', **profile) as dst:
                         dst.write(data)
 
                     return output_path
 
-                # 이미 목표 좌표계이거나 다른 유효한 좌표계인 경우
+                # If already target coordinate system or other valid coordinate system
                 else:
-                    print(f"파일 {os.path.basename(input_path)}: 이미 {src_crs} 좌표계 (유지)")
+                    print(f"File {os.path.basename(input_path)}: Already {src_crs} coordinate system (maintain)")
                     return input_path
 
         except Exception as e:
-            print(f"좌표계 설정 중 오류 발생 {input_path}: {str(e)}")
+            print(f"Error occurred during coordinate system setting {input_path}: {str(e)}")
             return input_path
 
     def downsample_file(self, input_path, output_path, scale_factor=4):
         """
-        단일 GeoTIFF 파일을 다운샘플링
+        Downsample a single GeoTIFF file
 
         Args:
-            input_path (str): 입력 파일 경로
-            output_path (str): 출력 파일 경로
-            scale_factor (int): 다운샘플링 비율 (5cm->20cm = 4배)
+            input_path (str): Input file path
+            output_path (str): Output file path
+            scale_factor (int): Downsampling ratio (5cm->20cm = 4x)
         """
         try:
             with rasterio.open(input_path) as src:
-                # 새로운 해상도 계산
+                # Calculate new resolution
                 new_width = src.width // scale_factor
                 new_height = src.height // scale_factor
 
-                # 새로운 변환 매트릭스 계산
+                # Calculate new transform matrix
                 transform = src.transform * src.transform.scale(
                     (src.width / new_width),
                     (src.height / new_height)
                 )
 
-                # 메타데이터 업데이트
+                # Update metadata
                 profile = src.profile.copy()
                 profile.update({
                     'width': new_width,
@@ -178,157 +178,157 @@ class GeoTIFFProcessor:
                     'transform': transform
                 })
 
-                # 다운샘플링된 데이터 읽기
+                # Read downsampled data
                 data = src.read(
                     out_shape=(src.count, new_height, new_width),
                     resampling=Resampling.bilinear
                 )
 
-                # 결과 저장
+                # Save result
                 with rasterio.open(output_path, 'w', **profile) as dst:
                     dst.write(data)
 
         except Exception as e:
-            print(f"파일 {input_path} 처리 중 오류 발생: {str(e)}")
+            print(f"Error occurred while processing file {input_path}: {str(e)}")
             return False
 
         return True
 
     def process_files_with_crs_check(self, scale_factor=4):
         """
-        좌표계 확인 및 다운샘플링을 함께 수행
+        Perform coordinate system check and downsampling together
 
         Args:
-            scale_factor (int): 다운샘플링 비율
+            scale_factor (int): Downsampling ratio
 
         Returns:
-            list: 처리된 파일 경로 리스트
+            list: List of processed file paths
         """
         tif_files = self.get_tif_files()
         processed_files = []
 
-        # 좌표계 확인된 파일들을 저장할 디렉토리
+        # Directory to save coordinate system checked files
         crs_checked_dir = os.path.join(self.output_dir, "crs_checked")
         os.makedirs(crs_checked_dir, exist_ok=True)
 
-        # 다운샘플링된 파일들을 저장할 디렉토리
+        # Directory to save downsampled files
         downsample_dir = os.path.join(self.output_dir, "downsampled")
         os.makedirs(downsample_dir, exist_ok=True)
 
-        print(f"좌표계 확인 및 다운샘플링 시작 (5cm -> 20cm, 비율: 1/{scale_factor})")
+        print(f"Starting coordinate system check and downsampling (5cm -> 20cm, ratio: 1/{scale_factor})")
 
-        for tif_file in tqdm(tif_files, desc="파일 처리 진행"):
+        for tif_file in tqdm(tif_files, desc="File processing progress"):
             filename = os.path.basename(tif_file)
 
-            # 1단계: 좌표계 확인 및 설정
+            # Step 1: Check and set coordinate system
             crs_checked_path = os.path.join(crs_checked_dir, f"crs_{filename}")
             processed_file = self.check_and_set_crs(tif_file, crs_checked_path)
 
-            # 2단계: 다운샘플링
+            # Step 2: Downsampling
             downsample_output = os.path.join(downsample_dir, f"downsampled_{filename}")
 
             if self.downsample_file(processed_file, downsample_output, scale_factor):
                 processed_files.append(downsample_output)
 
-        print(f"처리 완료: {len(processed_files)}개 파일")
+        print(f"Processing completed: {len(processed_files)} files")
         return processed_files
 
     def merge_files(self, file_list, output_path):
         """
-        여러 GeoTIFF 파일을 하나로 병합
+        Merge multiple GeoTIFF files into one
 
         Args:
-            file_list (list): 병합할 파일 경로 리스트
-            output_path (str): 병합된 파일의 출력 경로
+            file_list (list): List of file paths to merge
+            output_path (str): Output path of merged file
 
         Returns:
-            str: 병합된 파일 경로 (성공 시) 또는 None (실패 시)
+            str: Path of merged file (on success) or None (on failure)
         """
         try:
-            print("파일 병합 시작...")
+            print("Starting file merge...")
 
-            # 파일들을 열고 병합
+            # Open files and merge
             src_files_to_mosaic = []
 
             for file_path in file_list:
                 src = rasterio.open(file_path)
                 src_files_to_mosaic.append(src)
 
-            # 병합 수행
+            # Perform merge
             mosaic, out_trans = merge(src_files_to_mosaic)
 
-            # 메타데이터 가져오기 (첫 번째 파일 기준)
+            # Get metadata (based on first file)
             out_meta = src_files_to_mosaic[0].meta.copy()
 
-            # 메타데이터 업데이트
+            # Update metadata
             out_meta.update({
                 "driver": "GTiff",
                 "height": mosaic.shape[1],
                 "width": mosaic.shape[2],
                 "transform": out_trans,
-                "compress": "lzw"  # 압축 적용으로 파일 크기 줄이기
+                "compress": "lzw"  # Apply compression to reduce file size
             })
 
-            # 병합된 파일 저장
+            # Save merged file
             with rasterio.open(output_path, "w", **out_meta) as dest:
                 dest.write(mosaic)
 
-            # 파일 닫기
+            # Close files
             for src in src_files_to_mosaic:
                 src.close()
 
-            print(f"병합 완료: {output_path}")
+            print(f"Merge completed: {output_path}")
             return output_path
 
         except Exception as e:
-            print(f"병합 중 오류 발생: {str(e)}")
+            print(f"Error occurred during merge: {str(e)}")
             return None
 
     def merge_files_memory_efficient(self, file_list, output_path, batch_size=10):
         """
-        메모리 효율적인 파일 병합 (대용량 파일용)
+        Memory efficient file merge (for large files)
 
         Args:
-            file_list (list): 병합할 파일 경로 리스트
-            output_path (str): 병합된 파일의 출력 경로
-            batch_size (int): 한 번에 처리할 파일 수 (기본값: 10)
+            file_list (list): List of file paths to merge
+            output_path (str): Output path of merged file
+            batch_size (int): Number of files to process at once (default: 10)
 
         Returns:
-            str: 병합된 파일 경로 (성공 시) 또는 None (실패 시)
+            str: Path of merged file (on success) or None (on failure)
         """
         try:
-            print(f"메모리 효율적인 파일 병합 시작... (배치 크기: {batch_size})")
+            print(f"Starting memory efficient file merge... (batch size: {batch_size})")
 
             if len(file_list) <= batch_size:
-                # 파일 수가 적으면 기본 병합 사용
+                # Use basic merge if file count is small
                 return self.merge_files(file_list, output_path)
 
-            # 파일들을 배치로 나누어 처리
+            # Process files in batches
             temp_files = []
             temp_dir = os.path.join(self.output_dir, "temp_merge")
             os.makedirs(temp_dir, exist_ok=True)
 
-            print(f"총 {len(file_list)}개 파일을 {batch_size}개씩 나누어 처리...")
+            print(f"Processing total {len(file_list)} files in batches of {batch_size}...")
 
-            # 1단계: 파일들을 배치별로 병합
+            # Step 1: Merge files batch by batch
             for i in range(0, len(file_list), batch_size):
                 batch_files = file_list[i:i + batch_size]
                 batch_output = os.path.join(temp_dir, f"batch_{i // batch_size + 1}.tif")
 
-                print(f"배치 {i // batch_size + 1}/{(len(file_list) - 1) // batch_size + 1} 처리 중...")
+                print(f"Processing batch {i // batch_size + 1}/{(len(file_list) - 1) // batch_size + 1}...")
 
                 if self.merge_files(batch_files, batch_output):
                     temp_files.append(batch_output)
                 else:
-                    print(f"배치 {i // batch_size + 1} 병합 실패")
+                    print(f"Batch {i // batch_size + 1} merge failed")
                     return None
 
-            # 2단계: 배치들을 최종 병합
-            print("배치들을 최종 병합 중...")
+            # Step 2: Final merge of batches
+            print("Final merge of batches...")
             final_result = self.merge_files(temp_files, output_path)
 
-            # 임시 파일들 정리
-            print("임시 파일들 정리 중...")
+            # Clean up temporary files
+            print("Cleaning up temporary files...")
             for temp_file in temp_files:
                 try:
                     os.remove(temp_file)
@@ -343,40 +343,40 @@ class GeoTIFFProcessor:
             return final_result
 
         except Exception as e:
-            print(f"메모리 효율적인 병합 중 오류 발생: {str(e)}")
+            print(f"Error occurred during memory efficient merge: {str(e)}")
             return None
 
 
     def clip_with_raster_mask(self, input_raster_path, mask_raster_path, output_path, use_all_valid=True):
         """
-        래스터 마스크를 사용하여 클리핑
-        (여러 개의 원형 버퍼가 분산된 형태의 AOI에 적합)
+        Clipping using raster mask
+        (Suitable for AOI with multiple circular buffers distributed)
 
         Args:
-            input_raster_path (str): 클리핑할 입력 래스터 경로
-            mask_raster_path (str): 마스크 래스터 경로 (AOI TIF 파일)
-            output_path (str): 출력 파일 경로
-            use_all_valid (bool): True면 nan이 아닌 모든 값을 AOI로 사용 (기본값: True)
+            input_raster_path (str): Input raster path to clip
+            mask_raster_path (str): Mask raster path (AOI TIF file)
+            output_path (str): Output file path
+            use_all_valid (bool): If True, use all non-nan values as AOI (default: True)
 
         Returns:
-            str: 클리핑된 파일 경로 (성공 시) 또는 None (실패 시)
+            str: Path of clipped file (on success) or None (on failure)
         """
         try:
-            print("래스터 마스크를 사용한 클리핑 시작...")
+            print("Starting clipping with raster mask...")
 
             with rasterio.open(input_raster_path) as src:
                 with rasterio.open(mask_raster_path) as mask_src:
 
-                    # 마스크와 입력 래스터의 좌표계가 같은지 확인
+                    # Check if mask and input raster have same coordinate system
                     if src.crs != mask_src.crs:
-                        print(f"좌표계 불일치: 입력({src.crs}) vs 마스크({mask_src.crs})")
-                        print("마스크를 입력 파일의 좌표계로 변환 중...")
+                        print(f"Coordinate system mismatch: input({src.crs}) vs mask({mask_src.crs})")
+                        print("Converting mask to input file coordinate system...")
 
-                        # 마스크를 입력 파일과 같은 좌표계로 리프로젝션
+                        # Reproject mask to same coordinate system as input file
                         transform, width, height = calculate_default_transform(
                             mask_src.crs, src.crs, mask_src.width, mask_src.height, *mask_src.bounds)
 
-                        # 리프로젝션된 마스크 생성
+                        # Create reprojected mask
                         mask_data_reprojected = np.zeros((height, width), dtype=mask_src.dtypes[0])
 
                         reproject(
@@ -393,14 +393,14 @@ class GeoTIFFProcessor:
                         mask_transform = transform
 
                     else:
-                        # 좌표계가 같으면 마스크 데이터 직접 사용
+                        # Use mask data directly if coordinate systems are same
                         mask_data = mask_src.read(1)
                         mask_transform = mask_src.transform
 
-                    # 입력 래스터와 마스크의 해상도/범위를 맞춤
-                    print("마스크를 입력 래스터 해상도에 맞춰 리샘플링...")
+                    # Align mask resolution/extent with input raster
+                    print("Resampling mask to match input raster resolution...")
 
-                    # 마스크를 입력 래스터와 같은 해상도로 리샘플링
+                    # Resample mask to same resolution as input raster
                     mask_resampled = np.zeros((src.height, src.width), dtype=mask_data.dtype)
 
                     reproject(
@@ -413,165 +413,165 @@ class GeoTIFFProcessor:
                         resampling=Resampling.nearest
                     )
 
-                    # 입력 데이터 읽기
+                    # Read input data
                     input_data = src.read()
 
-                    # 마스크 적용 (nan이 아닌 모든 값을 AOI로 사용)
+                    # Apply mask (use all non-nan values as AOI)
                     if use_all_valid:
-                        print("마스크 적용 중... (nan이 아닌 모든 유효한 영역을 AOI로 사용)")
+                        print("Applying mask... (using all valid areas that are not nan as AOI)")
 
-                        # nan인 영역을 찾기 (nan인 곳은 제외, 나머지는 모두 유지)
+                        # Find nan areas (exclude nan areas, keep all others)
                         mask_condition = np.isnan(mask_resampled)
 
-                        # 통계 정보
-                        valid_pixels = np.sum(~mask_condition)  # nan이 아닌 픽셀 수
+                        # Statistics
+                        valid_pixels = np.sum(~mask_condition)  # Number of non-nan pixels
                         total_pixels = mask_resampled.size
 
-                        print(f"유효한 데이터 영역: {valid_pixels:,} / {total_pixels:,} 픽셀")
+                        print(f"Valid data area: {valid_pixels:,} / {total_pixels:,} pixels")
 
                     else:
-                        # 기존 방식 (특정 값만 사용)
-                        print(f"마스크 적용 중... (유효 영역 값: {mask_value})")
+                        # Existing method (use only specific values)
+                        print(f"Applying mask... (valid area value: {mask_value})")
                         mask_condition = mask_resampled != mask_value
                         valid_pixels = np.sum(mask_resampled == mask_value)
                         total_pixels = mask_resampled.size
 
-                    # 각 밴드에 마스크 적용
+                    # Apply mask to each band
                     for band_idx in range(input_data.shape[0]):
                         input_data[band_idx][mask_condition] = src.nodata if src.nodata is not None else 0
 
-                    # 출력 메타데이터 설정
+                    # Set output metadata
                     out_meta = src.meta.copy()
                     out_meta.update({
                         "compress": "lzw",
                         "nodata": src.nodata if src.nodata is not None else 0
                     })
 
-                    # 결과 저장
+                    # Save result
                     with rasterio.open(output_path, "w", **out_meta) as dest:
                         dest.write(input_data)
 
-                    # 통계 정보 출력
+                    # Output statistics
                     coverage_percent = (valid_pixels / total_pixels) * 100
 
-                    print(f"클리핑 완료: {output_path}")
-                    print(f"유효 픽셀: {valid_pixels:,} / {total_pixels:,} ({coverage_percent:.1f}%)")
+                    print(f"Clipping completed: {output_path}")
+                    print(f"Valid pixels: {valid_pixels:,} / {total_pixels:,} ({coverage_percent:.1f}%)")
 
                     return output_path
 
         except Exception as e:
-            print(f"래스터 마스크 클리핑 중 오류 발생: {str(e)}")
+            print(f"Error occurred during raster mask clipping: {str(e)}")
             return None
 
     def analyze_mask_file(self, mask_path):
         """
-        마스크 파일 분석 (디버깅용)
+        Analyze mask file (for debugging)
 
         Args:
-            mask_path (str): 마스크 파일 경로
+            mask_path (str): Mask file path
         """
         try:
             with rasterio.open(mask_path) as mask_src:
                 mask_data = mask_src.read(1)
 
-                print(f"\n=== 마스크 파일 분석: {os.path.basename(mask_path)} ===")
-                print(f"크기: {mask_src.width} x {mask_src.height}")
-                print(f"좌표계: {mask_src.crs}")
-                print(f"데이터 타입: {mask_src.dtypes[0]}")
-                print(f"NoData 값: {mask_src.nodata}")
+                print(f"\n=== Mask File Analysis: {os.path.basename(mask_path)} ===")
+                print(f"Size: {mask_src.width} x {mask_src.height}")
+                print(f"Coordinate system: {mask_src.crs}")
+                print(f"Data type: {mask_src.dtypes[0]}")
+                print(f"NoData value: {mask_src.nodata}")
 
-                # 고유값 분석
+                # Analyze unique values
                 unique_values = np.unique(mask_data)
-                print(f"고유 값들: {unique_values}")
+                print(f"Unique values: {unique_values}")
 
-                # 각 값의 픽셀 수 계산
+                # Calculate pixel count for each value
                 for value in unique_values:
                     count = np.sum(mask_data == value)
                     percent = (count / mask_data.size) * 100
-                    print(f"  값 {value}: {count:,} 픽셀 ({percent:.1f}%)")
+                    print(f"  Value {value}: {count:,} pixels ({percent:.1f}%)")
 
         except Exception as e:
-            print(f"마스크 파일 분석 중 오류: {str(e)}")
+            print(f"Error during mask file analysis: {str(e)}")
 
 
 def main():
     """
-    메인 처리 함수
+    Main processing function
     """
-    # 경로 설정 (사용자 지정 경로)
-    input_directory = "data"  # TIF 파일들이 있는 디렉토리
-    output_directory = "output"  # 결과 파일들을 저장할 디렉토리
-    aoi_mask_file = os.path.join("data", "Rasterized_Landuse.tif")  # AOI 마스크 파일 경로 (원형 버퍼들이 있는 TIF)
+    # Path settings (user specified paths)
+    input_directory = "data"  # Directory containing TIF files
+    output_directory = "output"  # Directory to save result files
+    aoi_mask_file = os.path.join("data", "Rasterized_Landuse.tif")  # AOI mask file path (TIF with circular buffers)
 
-    # 처리기 초기화
+    # Initialize processor
     processor = GeoTIFFProcessor(input_directory, output_directory)
 
     try:
-        # AOI 마스크 파일 분석 (선택사항)
+        # Analyze AOI mask file (optional)
         if os.path.exists(aoi_mask_file):
             processor.analyze_mask_file(aoi_mask_file)
 
-        # 1단계: 좌표계 확인 및 다운샘플링 (더 강력한 다운샘플링)
+        # Step 1: Coordinate system check and downsampling (stronger downsampling)
         print("\n" + "=" * 60)
-        print("1단계: 좌표계 확인 및 다운샘플링")
+        print("Step 1: Coordinate system check and downsampling")
         print("=" * 60)
         #processed_files = processor.process_files_with_crs_check(scale_factor=4)
         processed_files = processor.process_files_with_crs_check(scale_factor=2)
-        # 2022 원?본 파일 해상도 10cm임
+        # Original 2022 file resolution is 10cm
 
         if not processed_files:
-            print("처리할 파일이 없습니다.")
+            print("No files to process.")
             return
 
-        # 2단계: 병합 (일반 방법으로 시도)
+        # Step 2: Merge (try with regular method)
         print("\n" + "=" * 60)
-        print("2단계: 파일 병합")
+        print("Step 2: File merge")
         print("=" * 60)
         merged_file = os.path.join(output_directory, "merged_downsampled.tif")
         #merged_result = processor.merge_files(processed_files, merged_file)
         merged_result = processor.merge_files_memory_efficient(processed_files, merged_file, batch_size=5)
 
         if not merged_result:
-            print("파일 병합에 실패했습니다.")
+            print("File merge failed.")
             return
 
-        # 3단계: AOI 래스터 마스크로 클리핑 (nan이 아닌 모든 값 사용)
+        # Step 3: Clip with AOI raster mask (use all non-nan values)
         print("\n" + "=" * 60)
-        print("3단계: AOI 래스터 마스크 클리핑 (유효한 모든 영역 사용)")
+        print("Step 3: AOI raster mask clipping (use all valid areas)")
         print("=" * 60)
 
         if os.path.exists(aoi_mask_file):
-            # nan이 아닌 모든 유효한 데이터 영역을 AOI로 사용
+            # Use all valid data areas that are not nan as AOI
             clipped_file = os.path.join(output_directory, "final_clipped.tif")
             final_result = processor.clip_with_raster_mask(
                 merged_result,
                 aoi_mask_file,
                 clipped_file,
-                use_all_valid=True  # nan이 아닌 모든 값을 AOI로 사용
+                use_all_valid=True  # Use all non-nan values as AOI
             )
         else:
-            print(f"AOI 마스크 파일을 찾을 수 없습니다: {aoi_mask_file}")
-            print("AOI 파일 경로를 확인하세요.")
+            print(f"AOI mask file not found: {aoi_mask_file}")
+            print("Please check the AOI file path.")
             return
 
         if final_result:
             print("\n" + "=" * 60)
-            print("처리 완료!")
+            print("Processing completed!")
             print("=" * 60)
-            print(f"최종 결과 파일: {final_result}")
+            print(f"Final result file: {final_result}")
 
-            # 파일 크기 정보 출력
+            # Output file size information
             original_size = sum(os.path.getsize(f) for f in processor.get_tif_files())
             final_size = os.path.getsize(final_result)
 
-            print(f"원본 파일 총 크기: {original_size / (1024 ** 3):.2f} GB")
-            print(f"최종 파일 크기: {final_size / (1024 ** 2):.2f} MB")
-            print(f"크기 감소율: {(1 - final_size / original_size) * 100:.1f}%")
+            print(f"Original files total size: {original_size / (1024 ** 3):.2f} GB")
+            print(f"Final file size: {final_size / (1024 ** 2):.2f} MB")
+            print(f"Size reduction rate: {(1 - final_size / original_size) * 100:.1f}%")
         else:
-            print("클리핑에 실패했습니다.")
+            print("Clipping failed.")
 
     except Exception as e:
-        print(f"처리 중 오류 발생: {str(e)}")
+        print(f"Error occurred during processing: {str(e)}")
 
 
 if __name__ == "__main__":

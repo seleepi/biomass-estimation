@@ -433,47 +433,46 @@ def visualize_aoi_rgb_images_safely(aoi_data_list, image_data, save_dir="visuali
     print(f"\n🎉 AOI RGB visualization complete!")
 
 
-# 🔍 추가 디버깅 함수
+# 🔍 Additional debugging function
 def debug_aoi_coordinates(aoi_data_list, image_data):
     """
-    AOI 좌표 문제 디버깅용 함수
+    Function for debugging AOI coordinate issues
     """
-    print(f"\n🔍 AOI 좌표 디버깅 분석")
+    print(f"\n🔍 AOI Coordinate Debugging Analysis")
     print(f"=" * 50)
 
     img_height, img_width = image_data.shape[1], image_data.shape[2]
-    print(f"이미지 크기: {img_width} × {img_height}")
+    print(f"Image size: {img_width} × {img_height}")
 
     for i, (aoi_pixels, aoi_bounds) in enumerate(aoi_data_list):
         x_min, x_max, y_min, y_max = aoi_bounds
 
-        print(f"\n🎯 AOI {i + 1} 상세 분석:")
-        print(f"   설정된 AOI 범위:")
-        print(f"     X: {x_min:,} ~ {x_max:,} (너비: {x_max - x_min + 1})")
-        print(f"     Y: {y_min:,} ~ {y_max:,} (높이: {y_max - y_min + 1})")
+        print(f"\n🎯 AOI {i + 1} Detailed Analysis:")
+        print(f"   Set AOI Range:")
+        print(f"     X: {x_min:,} ~ {x_max:,} (width: {x_max - x_min + 1})")
+        print(f"     Y: {y_min:,} ~ {y_max:,} (height: {y_max - y_min + 1})")
 
-        print(f"   실제 픽셀 데이터:")
-        print(f"     픽셀 수: {len(aoi_pixels):,}")
-        print(f"     X 범위: {aoi_pixels['x'].min():,} ~ {aoi_pixels['x'].max():,}")
-        print(f"     Y 범위: {aoi_pixels['y'].min():,} ~ {aoi_pixels['y'].max():,}")
-        print(f"     클래스: {sorted(aoi_pixels['class'].unique())}")
+        print(f"   Actual Pixel Data:")
+        print(f"     Pixel count: {len(aoi_pixels):,}")
+        print(f"     X range: {aoi_pixels['x'].min():,} ~ {aoi_pixels['x'].max():,}")
+        print(f"     Y range: {aoi_pixels['y'].min():,} ~ {aoi_pixels['y'].max():,}")
+        print(f"     Classes: {sorted(aoi_pixels['class'].unique())}")
 
-        # 범위 일치성 검사
+        # Range consistency check
         x_in_range = ((aoi_pixels['x'] >= x_min) & (aoi_pixels['x'] <= x_max)).all()
         y_in_range = ((aoi_pixels['y'] >= y_min) & (aoi_pixels['y'] <= y_max)).all()
 
-        print(f"   범위 일치성:")
-        print(f"     X 범위 일치: {'✅' if x_in_range else '❌'}")
-        print(f"     Y 범위 일치: {'✅' if y_in_range else '❌'}")
+        print(f"   Range Consistency:")
+        print(f"     X range match: {'✅' if x_in_range else '❌'}")
+        print(f"     Y range match: {'✅' if y_in_range else '❌'}")
 
         if not x_in_range:
             out_x = aoi_pixels[(aoi_pixels['x'] < x_min) | (aoi_pixels['x'] > x_max)]
-            print(f"     범위 밖 X 픽셀 수: {len(out_x)}")
+            print(f"     Out-of-range X pixels: {len(out_x)}")
 
         if not y_in_range:
             out_y = aoi_pixels[(aoi_pixels['y'] < y_min) | (aoi_pixels['y'] > y_max)]
-            print(f"     범위 밖 Y 픽셀 수: {len(out_y)}")
-
+            print(f"     Out-of-range Y pixels: {len(out_y)}")
 
 def create_processing_summary_chart(processing_mode, neighborhoods_df, valid_mask, save_dir="visualizations"):
     """

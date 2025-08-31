@@ -93,13 +93,13 @@ def extract_advanced_texture_features(neighborhood_data, band_name):
 
     texture_features = {}
 
-    # 1. 확장된 GLCM 특성
+    # 1. Extended GLCM features
     glcm_features = extract_advanced_texture_features_glcm(
         neighborhood_data, band_name
     )
     texture_features.update(glcm_features)
 
-    # 2. 확장된 LBP 특성
+    # 2. Extended LBP features
     lbp_features = extract_advanced_texture_features_lbp(
         neighborhood_data, band_name
     )
@@ -110,61 +110,61 @@ def extract_advanced_texture_features(neighborhood_data, band_name):
 
 def extract_advanced_texture_features_glcm(neighborhood_data, band_name):
     """
-    🚀 확장된 GLCM 텍스처 특성 추출 (다양한 거리와 각도)
+    🚀 Extended GLCM texture feature extraction (various distances and angles)
 
-    GLCM 파라미터:
-    - Distance: [1, 2, 5] - 3가지 거리 (세밀함 → 거시적)
-    - Angle: [0, 45, 90, 135] - 4가지 각도 (수평, 대각선, 수직)
-    - 총 12가지 조합 × 4가지 특성 = 48개 GLCM 특성
+    GLCM parameters:
+    - Distance: [1, 2, 5] - 3 distances (detailed → macroscopic)
+    - Angle: [0, 45, 90, 135] - 4 angles (horizontal, diagonal, vertical)
+    - Total 12 combinations × 4 features = 48 GLCM features
 
     Args:
-        neighborhood_data: 픽셀 값들 (2D 배열)
-        band_name: 밴드 이름 (예: 'red', 'green', 'blue')
+        neighborhood_data: Pixel values (2D array)
+        band_name: Band name (e.g., 'red', 'green', 'blue')
 
     Returns:
-        dict: 확장된 텍스처 특성들
+        dict: Extended texture features
     """
 
     texture_features = {}
 
     try:
-        # 작은 영역 처리 (기본값 반환)
+        # Handle small regions (return default values)
         if neighborhood_data.shape[0] < 7 or neighborhood_data.shape[1] < 7:
-            print(f"   ⚠️ {band_name} 밴드: 영역이 너무 작음 ({neighborhood_data.shape}) - 기본값 사용")
+            print(f"   ⚠️ {band_name} band: Region too small ({neighborhood_data.shape}) - using default values")
             return create_default_glcm_features(band_name)
 
-        # 1. 데이터 전처리 (0-255 정규화)
+        # 1. Data preprocessing (0-255 normalization)
         min_val, max_val = neighborhood_data.min(), neighborhood_data.max()
         if max_val > min_val:
             normalized = ((neighborhood_data - min_val) / (max_val - min_val) * 255).astype(np.uint8)
         else:
             normalized = np.zeros_like(neighborhood_data, dtype=np.uint8)
 
-        # 2. 🎯 확장된 GLCM 계산 (다양한 거리와 각도)
-        distances = [1, 2, 5]  # 3가지 거리
-        angles_deg = [0, 45, 90, 135]  # 4가지 각도 (도 단위)
-        angles_rad = [np.radians(angle) for angle in angles_deg]  # 라디안 변환
+        # 2. 🎯 Extended GLCM calculation (various distances and angles)
+        distances = [1, 2, 5]  # 3 distances
+        angles_deg = [0, 45, 90, 135]  # 4 angles (degrees)
+        angles_rad = [np.radians(angle) for angle in angles_deg]  # Convert to radians
 
-        #print(f"   🔍 {band_name} 밴드 GLCM 계산:")
-        #print(f"      거리: {distances}")
-        #print(f"      각도: {angles_deg}도")
+        # print(f"   🔍 {band_name} band GLCM calculation:")
+        # print(f"      Distances: {distances}")
+        # print(f"      Angles: {angles_deg} degrees")
 
-        # 각 거리-각도 조합에 대해 GLCM 계산
+        # Calculate GLCM for each distance-angle combination
         for distance in distances:
             for angle_deg, angle_rad in zip(angles_deg, angles_rad):
 
                 try:
-                    # GLCM 행렬 계산
+                    # Calculate GLCM matrix
                     glcm = graycomatrix(
                         normalized,
                         distances=[distance],
-                        angles=[angle_rad],  # 라디안 단위로 전달
+                        angles=[angle_rad],  # Pass in radians
                         levels=256,
                         symmetric=True,
                         normed=True
                     )
 
-                    # 4가지 GLCM 특성 계산
+                    # Calculate 4 GLCM features
                     glcm_properties = {
                         'contrast': float(graycoprops(glcm, 'contrast')[0, 0]),
                         'homogeneity': float(graycoprops(glcm, 'homogeneity')[0, 0]),
@@ -172,25 +172,25 @@ def extract_advanced_texture_features_glcm(neighborhood_data, band_name):
                         'correlation': float(graycoprops(glcm, 'correlation')[0, 0])
                     }
 
-                    # 컬럼명 생성: glcm_[특성명]_[거리]_[각도]
+                    # Generate column names: glcm_[feature_name]_[distance]_[angle]
                     for prop_name, prop_value in glcm_properties.items():
                         column_name = f'{band_name}_glcm_{prop_name}_{distance}_{angle_deg}'
                         texture_features[column_name] = prop_value
 
-                    #print(f"      ✅ 거리={distance}, 각도={angle_deg}° 완료")
+                    # print(f"      ✅ Distance={distance}, Angle={angle_deg}° completed")
 
                 except Exception as e:
-                    print(f"      ❌ 거리={distance}, 각도={angle_deg}° 실패: {str(e)}")
-                    # 실패 시 기본값 사용
+                    print(f"      ❌ Distance={distance}, Angle={angle_deg}° failed: {str(e)}")
+                    # Use default values on failure
                     for prop_name in ['contrast', 'homogeneity', 'energy', 'correlation']:
                         column_name = f'{band_name}_glcm_{prop_name}_{distance}_{angle_deg}'
                         texture_features[column_name] = get_default_glcm_value(prop_name)
 
-        #print(f"   ✅ {band_name} 밴드 GLCM 완료: {len(texture_features)} 특성 생성")
+        # print(f"   ✅ {band_name} band GLCM completed: {len(texture_features)} features generated")
 
     except Exception as e:
-        print(f"   ❌ {band_name} 밴드 GLCM 전체 실패: {str(e)}")
-        # 전체 실패 시 모든 조합에 대해 기본값 사용
+        print(f"   ❌ {band_name} band GLCM total failure: {str(e)}")
+        # Use default values for all combinations on total failure
         texture_features = create_default_glcm_features(band_name)
 
     return texture_features
@@ -198,7 +198,7 @@ def extract_advanced_texture_features_glcm(neighborhood_data, band_name):
 
 def create_default_glcm_features(band_name):
     """
-    GLCM 계산 실패 시 기본값들을 생성
+    Generate default values when GLCM calculation fails
     """
     distances = [1, 2, 5]
     angles = [0, 45, 90, 135]
@@ -217,46 +217,46 @@ def create_default_glcm_features(band_name):
 
 def get_default_glcm_value(property_name):
     """
-    각 GLCM 특성별 적절한 기본값 반환
+    Return appropriate default value for each GLCM feature
     """
     defaults = {
-        'contrast': 0.0,  # 대비 없음
-        'homogeneity': 1.0,  # 완전 균질
-        'energy': 1.0,  # 최대 에너지
-        'correlation': 0.0  # 상관관계 없음
+        'contrast': 0.0,  # No contrast
+        'homogeneity': 1.0,  # Complete homogeneity
+        'energy': 1.0,  # Maximum energy
+        'correlation': 0.0  # No correlation
     }
     return defaults.get(property_name, 0.0)
 
 
 def analyze_glcm_features(features_dict, band_name):
     """
-    🔍 생성된 GLCM 특성들 분석 및 표시
+    🔍 Analyze and display generated GLCM features
     """
-    print(f"\n📊 {band_name.upper()} 밴드 GLCM 특성 분석:")
+    print(f"\n📊 {band_name.upper()} band GLCM feature analysis:")
 
-    # 거리별 특성 개수
+    # Number of features by distance
     distances = [1, 2, 5]
     angles = [0, 45, 90, 135]
 
-    print(f"   🎯 예상 특성 개수: {len(distances)} × {len(angles)} × 4 = {len(distances) * len(angles) * 4}")
+    print(f"   🎯 Expected feature count: {len(distances)} × {len(angles)} × 4 = {len(distances) * len(angles) * 4}")
 
-    # 실제 생성된 특성들
+    # Actually generated features
     glcm_features = [key for key in features_dict.keys() if 'glcm' in key and band_name in key]
-    print(f"   ✅ 실제 생성된 특성 개수: {len(glcm_features)}")
+    print(f"   ✅ Actually generated feature count: {len(glcm_features)}")
 
-    # 거리별 분석
+    # Analysis by distance
     for distance in distances:
         distance_features = [f for f in glcm_features if f'_{distance}_' in f]
-        print(f"   📏 거리 {distance}: {len(distance_features)} 특성")
+        print(f"   📏 Distance {distance}: {len(distance_features)} features")
 
-    # 각도별 분석
+    # Analysis by angle
     for angle in angles:
         angle_features = [f for f in glcm_features if f'_{angle}' in f]
-        print(f"   📐 각도 {angle}°: {len(angle_features)} 특성")
+        print(f"   📐 Angle {angle}°: {len(angle_features)} features")
 
-    # 몇 가지 예시 특성값 표시
-    print(f"\n   📋 몇 가지 특성값 예시:")
-    example_features = glcm_features[:6]  # 처음 6개만
+    # Display some example feature values
+    print(f"\n   📋 Some example feature values:")
+    example_features = glcm_features[:6]  # First 6 only
     for feature_name in example_features:
         value = features_dict[feature_name]
         print(f"      {feature_name}: {value:.4f}")
@@ -264,49 +264,50 @@ def analyze_glcm_features(features_dict, band_name):
 
 def extract_advanced_texture_features_lbp(neighborhood_data, band_name):
     """
-    🚀 확장된 LBP 텍스처 특성 추출 (다양한 반지름과 이웃점 개수)
+    🚀 Extended LBP texture feature extraction (various radius and neighbor point counts)
 
-    LBP 파라미터:
-    - Radius: [1, 2, 5, 10] - 4가지 반지름 (세밀함 → 거시적)
-    - Points: [5, 8, 10] - 3가지 이웃점 개수 (빠름 → 정밀함)
-    - 총 12가지 조합 × 4가지 특성 = 48개 LBP 특성
+    LBP parameters:
+    - Radius: [1, 2, 5, 10] - 4 radii (detailed → macroscopic)
+    - Points: [5, 8, 10] - 3 neighbor point counts (fast → precise)
+    - Total 12 combinations × 4 features = 48 LBP features
 
     Args:
-        neighborhood_data: 픽셀 값들 (2D 배열)
-        band_name: 밴드 이름 (예: 'red', 'green', 'blue')
+        neighborhood_data: Pixel values (2D array)
+        band_name: Band name (e.g., 'red', 'green', 'blue')
 
     Returns:
-        dict: 확장된 LBP 텍스처 특성들
+        dict: Extended LBP texture features
     """
 
     lbp_features = {}
 
     try:
         height, width = neighborhood_data.shape
-        # 1. 생략
-        # 2. 데이터 전처리 (0-255 정규화)
+        # 1. Skip
+        # 2. Data preprocessing (0-255 normalization)
         min_val, max_val = neighborhood_data.min(), neighborhood_data.max()
         if max_val > min_val:
             normalized = ((neighborhood_data - min_val) / (max_val - min_val) * 255).astype(np.uint8)
         else:
             normalized = np.zeros_like(neighborhood_data, dtype=np.uint8)
 
-        # 3. 🎯 확장된 LBP 계산 (다양한 반지름과 이웃점 개수)
-        radiuses = [1, 2, 5, 10]  # 4가지 반지름
-        points_list = [5, 8, 10]  # 3가지 이웃점 개수
+        # 3. 🎯 Extended LBP calculation (various radius and neighbor point counts)
+        radiuses = [1, 2, 5, 10]  # 4 radii
+        points_list = [5, 8, 10]  # 3 neighbor point counts
 
-        #print(f"   🔍 {band_name} 밴드 LBP 계산 (크기: {height}×{width}):")
-        #print(f"      반지름: {radiuses}")
-        #print(f"      이웃점: {points_list}")
+        # print(f"   🔍 {band_name} band LBP calculation (size: {height}×{width}):")
+        # print(f"      Radius: {radiuses}")
+        # print(f"      Neighbors: {points_list}")
 
-        # 각 반지름-이웃점 조합에 대해 LBP 계산
+        # Calculate LBP for each radius-neighbor point combination
         for radius in radiuses:
-            # 반지름별 크기 체크
+            # Size check by radius
             required_size_for_radius = (radius * 2)
 
             if min(height, width) < required_size_for_radius:
-                print(f"      ⚠️ 반지름 {radius}: 크기 부족 ({min(height, width)} < {required_size_for_radius}) - 건너뜀")
-                # 해당 반지름의 모든 이웃점 개수에 대해 기본값 사용
+                print(
+                    f"      ⚠️ Radius {radius}: Size insufficient ({min(height, width)} < {required_size_for_radius}) - skipping")
+                # Use default values for all neighbor point counts for this radius
                 for points in points_list:
                     for feature_name in ['uniformity', 'entropy', 'mean', 'variance']:
                         column_name = f'{band_name}_lbp_{feature_name}_{radius}_{points}'
@@ -315,36 +316,36 @@ def extract_advanced_texture_features_lbp(neighborhood_data, band_name):
 
             for points in points_list:
                 try:
-                    # LBP 계산
+                    # Calculate LBP
                     lbp = local_binary_pattern(
                         normalized,
-                        P=points,  # 이웃점 개수
-                        R=radius,  # 반지름
-                        method='uniform'  # uniform 패턴만 사용
+                        P=points,  # Number of neighbor points
+                        R=radius,  # Radius
+                        method='uniform'  # Use only uniform patterns
                     )
 
-                    # LBP 특성들 계산
+                    # Calculate LBP features
                     lbp_properties = calculate_lbp_properties(lbp, points)
 
-                    # 컬럼명 생성: lbp_[특성명]_[반지름]_[이웃점개수]
+                    # Generate column names: lbp_[feature_name]_[radius]_[neighbor_points]
                     for prop_name, prop_value in lbp_properties.items():
                         column_name = f'{band_name}_lbp_{prop_name}_{radius}_{points}'
                         lbp_features[column_name] = prop_value
 
-                    #print(f"      ✅ R={radius}, P={points} 완료")
+                    # print(f"      ✅ R={radius}, P={points} completed")
 
                 except Exception as e:
-                    print(f"      ❌ R={radius}, P={points} 실패: {str(e)}")
-                    # 실패 시 기본값 사용
+                    print(f"      ❌ R={radius}, P={points} failed: {str(e)}")
+                    # Use default values on failure
                     for feature_name in ['uniformity', 'entropy', 'mean', 'variance']:
                         column_name = f'{band_name}_lbp_{feature_name}_{radius}_{points}'
                         lbp_features[column_name] = get_default_lbp_value(feature_name)
 
         successful_features = len([k for k in lbp_features.keys() if lbp_features[k] != 0])
-        #print(f"   ✅ {band_name} 밴드 LBP 완료: {successful_features}/{len(lbp_features)} 특성 성공")
+        # print(f"   ✅ {band_name} band LBP completed: {successful_features}/{len(lbp_features)} features successful")
 
     except Exception as e:
-        print(f"   ❌ {band_name} 밴드 LBP 전체 실패: {str(e)}")
+        print(f"   ❌ {band_name} band LBP total failure: {str(e)}")
         lbp_features = create_default_lbp_features(band_name)
 
     return lbp_features
@@ -352,58 +353,58 @@ def extract_advanced_texture_features_lbp(neighborhood_data, band_name):
 
 def calculate_lbp_properties(lbp_image, points):
     """
-    🔢 LBP 이미지로부터 다양한 텍스처 특성 계산
+    🔢 Calculate various texture features from LBP image
 
     Args:
-        lbp_image: LBP 계산 결과 이미지
-        points: 이웃점 개수 (히스토그램 빈 개수 결정)
+        lbp_image: LBP calculation result image
+        points: Number of neighbor points (determines histogram bin count)
 
     Returns:
-        dict: LBP 특성들
+        dict: LBP features
     """
 
     try:
-        # LBP uniform 패턴의 최대 빈 개수는 points + 2
-        # (uniform 패턴들 + non-uniform 패턴)
+        # Maximum bin count for LBP uniform patterns is points + 2
+        # (uniform patterns + non-uniform patterns)
         n_bins = points + 2
 
-        # 1. LBP 히스토그램 계산
+        # 1. Calculate LBP histogram
         lbp_hist, _ = np.histogram(
             lbp_image.ravel(),
             bins=n_bins,
             range=(0, n_bins)
         )
 
-        # 정규화 (확률로 변환)
+        # Normalize (convert to probabilities)
         lbp_hist = lbp_hist.astype(float)
         total_pixels = lbp_hist.sum()
 
         if total_pixels > 0:
             lbp_hist = lbp_hist / total_pixels
         else:
-            lbp_hist = np.ones(n_bins) / n_bins  # 균등 분포로 초기화
+            lbp_hist = np.ones(n_bins) / n_bins  # Initialize with uniform distribution
 
-        # 2. 다양한 LBP 특성 계산
+        # 2. Calculate various LBP features
         properties = {}
 
-        # Uniformity (균일성) - 히스토그램의 집중도
+        # Uniformity - Concentration of histogram
         properties['uniformity'] = float(np.sum(lbp_hist ** 2))
 
-        # Entropy (엔트로피) - 히스토그램의 무질서도
-        # 0으로 나눗셈 방지
+        # Entropy - Disorder of histogram
+        # Prevent division by zero
         lbp_hist_safe = lbp_hist + 1e-8
         properties['entropy'] = float(-np.sum(lbp_hist_safe * np.log2(lbp_hist_safe)))
 
-        # Mean (평균) - LBP 값들의 평균
+        # Mean - Average of LBP values
         properties['mean'] = float(np.mean(lbp_image))
 
-        # Variance (분산) - LBP 값들의 분산
+        # Variance - Variance of LBP values
         properties['variance'] = float(np.var(lbp_image))
 
         return properties
 
     except Exception as e:
-        print(f"      ⚠️ LBP 특성 계산 실패: {str(e)}")
+        print(f"      ⚠️ LBP feature calculation failed: {str(e)}")
         return {
             'uniformity': 0.0,
             'entropy': 1.0,
@@ -414,7 +415,7 @@ def calculate_lbp_properties(lbp_image, points):
 
 def create_default_lbp_features(band_name):
     """
-    🔧 LBP 계산 실패 시 기본값들을 생성
+    🔧 Generate default values when LBP calculation fails
     """
     radiuses = [1, 2, 5, 10]
     points_list = [5, 8, 10]
@@ -433,48 +434,49 @@ def create_default_lbp_features(band_name):
 
 def get_default_lbp_value(feature_name):
     """
-    🔧 각 LBP 특성별 적절한 기본값 반환
+    🔧 Return appropriate default value for each LBP feature
     """
     defaults = {
-        'uniformity': 0.1,  # 낮은 균일성
-        'entropy': 2.0,  # 중간 엔트로피
-        'mean': 128.0,  # 중간값
-        'variance': 100.0  # 중간 분산
+        'uniformity': 0.1,  # Low uniformity
+        'entropy': 2.0,  # Medium entropy
+        'mean': 128.0,  # Middle value
+        'variance': 100.0  # Medium variance
     }
     return defaults.get(feature_name, 0.0)
 
 
 def analyze_lbp_features(features_dict, band_name):
     """
-    🔍 생성된 LBP 특성들 분석 및 표시
+    🔍 Analyze and display generated LBP features
     """
-    print(f"\n📊 {band_name.upper()} 밴드 LBP 특성 분석:")
+    print(f"\n📊 {band_name.upper()} band LBP feature analysis:")
 
-    # 반지름별 특성 개수
+    # Number of features by radius
     radiuses = [1, 2, 5, 10]
     points_list = [5, 8, 10]
     feature_names = ['uniformity', 'entropy', 'mean', 'variance']
 
     total_expected = len(radiuses) * len(points_list) * len(feature_names)
-    print(f"   🎯 예상 특성 개수: {len(radiuses)} × {len(points_list)} × {len(feature_names)} = {total_expected}")
+    print(
+        f"   🎯 Expected feature count: {len(radiuses)} × {len(points_list)} × {len(feature_names)} = {total_expected}")
 
-    # 실제 생성된 특성들
+    # Actually generated features
     lbp_features = [key for key in features_dict.keys() if 'lbp' in key and band_name in key]
-    print(f"   ✅ 실제 생성된 특성 개수: {len(lbp_features)}")
+    print(f"   ✅ Actually generated feature count: {len(lbp_features)}")
 
-    # 반지름별 분석
+    # Analysis by radius
     for radius in radiuses:
         radius_features = [f for f in lbp_features if f'_{radius}_' in f]
-        print(f"   🔵 반지름 {radius}: {len(radius_features)} 특성")
+        print(f"   🔵 Radius {radius}: {len(radius_features)} features")
 
-    # 이웃점별 분석
+    # Analysis by neighbor points
     for points in points_list:
         points_features = [f for f in lbp_features if f'_{points}' in f]
-        print(f"   🔘 이웃점 {points}: {len(points_features)} 특성")
+        print(f"   🔘 Neighbors {points}: {len(points_features)} features")
 
-    # 몇 가지 예시 특성값 표시
-    print(f"\n   📋 몇 가지 특성값 예시:")
-    example_features = lbp_features[:6]  # 처음 6개만
+    # Display some example feature values
+    print(f"\n   📋 Some example feature values:")
+    example_features = lbp_features[:6]  # First 6 only
     for feature_name in example_features:
         value = features_dict[feature_name]
         print(f"      {feature_name}: {value:.4f}")
@@ -487,7 +489,7 @@ def find_step3_output_file():
     Returns:
         str: Found file path or None
     """
-    # output 폴더에서 패턴별로 검색
+    # Search by pattern in output folder
     patterns = [
         {
             "pattern": os.path.join("output", "step3_define_neighborhood_streaming_*.csv"),
@@ -506,14 +508,14 @@ def find_step3_output_file():
         }
     ]
 
-    # 패턴별로 파일 검색
+    # Search files by pattern
     found_files = []
 
     for pattern_info in patterns:
         matching_files = glob.glob(pattern_info["pattern"])
 
         if matching_files:
-            # 여러 파일이 있으면 가장 최근 것 선택 (파일명의 timestamp 기준)
+            # Select most recent if multiple files exist (based on timestamp in filename)
             latest_file = max(matching_files)
 
             file_size_mb = os.path.getsize(latest_file) / (1024 * 1024)
@@ -530,10 +532,10 @@ def find_step3_output_file():
         print("💡 Please run step3_define_neighborhood.py first!")
         return None
 
-    # 우선순위별로 정렬
+    # Sort by priority
     found_files.sort(key=lambda x: x["priority"])
 
-    # 여러 파일이 있으면 사용자 선택
+    # User selection if multiple files exist
     if len(found_files) > 1:
         print(f"\n🔍 Multiple Step 3 files found:")
         print(f"   Which file would you like to use?")
@@ -549,7 +551,7 @@ def find_step3_output_file():
                 print(f"      ⭐ Recommended: Most complete data!")
             print()
 
-        # 사용자 선택 받기
+        # Get user selection
         while True:
             try:
                 choice = input(f"Select file (1-{len(found_files)}): ").strip()
@@ -564,7 +566,7 @@ def find_step3_output_file():
             except ValueError:
                 print("❌ Please enter a number.")
     else:
-        # 파일이 하나만 있으면 자동 선택
+        # Auto-select if only one file exists
         selected_file = found_files[0]["file"]
         filename = os.path.basename(selected_file)
         print(f"   ✅ Step 3 output file found: {filename}")
